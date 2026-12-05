@@ -31,6 +31,7 @@ import org.eclipse.lsp4j.CodeActionKind;
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.DiagnosticSeverity;
 import org.eclipse.lsp4j.DiagnosticTag;
+import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.TextEdit;
 import org.eclipse.lsp4j.WorkspaceEdit;
 
@@ -96,6 +97,9 @@ public class SemanticWarningDiagnosticVisitor extends SourceCodeVisitor {
 	// For tracking imports
 	private Map<String, BoxImport>						imports				= new HashMap<>();
 	private Set<String>									usedIdentifiers		= new HashSet<>();
+
+	// Document text, loaded on demand to translate parser columns into LSP offsets for edits
+	private String										documentSource		= null;
 
 	// For tracking private methods and their usage
 	private Map<String, BoxFunctionDeclaration>			privateMethods		= new HashMap<>();
@@ -568,11 +572,22 @@ public class SemanticWarningDiagnosticVisitor extends SourceCodeVisitor {
 					action.setDiagnostics( List.of( diagnostic ) );
 					action.setEdit( new WorkspaceEdit( Map.of(
 					    filePath,
-					    List.of( new TextEdit( diagnostic.getRange(), "" ) ) ) ) );
+					    List.of( new TextEdit( toEditRange( importNode ), "" ) ) ) ) );
 					codeActions.add( action );
 				}
 			}
 		}
+	}
+
+	/**
+	 * Clients apply edits using UTF-16 offsets, so the parser's code point columns cannot be used as-is.
+	 */
+	private Range toEditRange( BoxImport importNode ) {
+		var position = importNode.getPosition();
+		if ( documentSource == null && position.getSource() != null ) {
+			documentSource = position.getSource().getCode();
+		}
+		return BLASTTools.positionToUtf16Range( position, documentSource );
 	}
 
 	private boolean isWildcardImport( BoxImport importNode ) {
