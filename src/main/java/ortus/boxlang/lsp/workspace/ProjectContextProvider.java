@@ -44,6 +44,7 @@ import org.eclipse.lsp4j.ParameterInformation;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.SelectionRange;
 import org.eclipse.lsp4j.SemanticTokens;
 import org.eclipse.lsp4j.SignatureHelp;
 import org.eclipse.lsp4j.SignatureInformation;
@@ -3424,6 +3425,19 @@ public class ProjectContextProvider {
 			    return null;
 		    } )
 		    .orElse( null );
+	}
+
+	// Builds expand-selection chains from the latest parse, which reflects unsaved editor
+	// text. Parse failures degrade to caret-only ranges instead of failing the request.
+	public List<SelectionRange> getSelectionRanges( URI docURI, List<Position> positions ) {
+		Optional<BoxNode> astRoot;
+		try {
+			astRoot = getLatestFileParseResult( docURI ).flatMap( FileParseResult::findAstRoot );
+		} catch ( RuntimeException e ) {
+			App.logger.debug( "Selection range parse failed for {}: {}", docURI, e.getMessage() );
+			astRoot = Optional.empty();
+		}
+		return SelectionRangeProvider.getSelectionRanges( astRoot, positions );
 	}
 
 	/**
