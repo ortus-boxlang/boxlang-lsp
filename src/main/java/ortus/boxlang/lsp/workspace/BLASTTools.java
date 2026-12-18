@@ -109,6 +109,44 @@ public class BLASTTools {
 		    new Position( pos.getEnd().getLine() - 1, pos.getEnd().getColumn() ) );
 	}
 
+	/**
+	 * Convert a parser position to an LSP range whose character offsets are UTF-16 code units.
+	 * Parser columns count Unicode code points, so they fall short of the LSP offset once a
+	 * supplementary character (e.g. an emoji) precedes them on the same line.
+	 *
+	 * @param pos    The parser position
+	 * @param source The full document text the position was parsed from, or null to keep parser columns
+	 */
+	public static Range positionToUtf16Range( ortus.boxlang.compiler.ast.Position pos, String source ) {
+		Range range = positionToRange( pos );
+		if ( source == null ) {
+			return range;
+		}
+
+		range.getStart().setCharacter( toUtf16Column( source, range.getStart().getLine(), range.getStart().getCharacter() ) );
+		range.getEnd().setCharacter( toUtf16Column( source, range.getEnd().getLine(), range.getEnd().getCharacter() ) );
+		return range;
+	}
+
+	private static int toUtf16Column( String source, int line, int codePointColumn ) {
+		// The parser drops a leading byte order mark before it starts counting columns
+		int index = source.startsWith( "\uFEFF" ) ? 1 : 0;
+		for ( int i = 0; i < line; i++ ) {
+			index = source.indexOf( '\n', index ) + 1;
+			if ( index == 0 ) {
+				return codePointColumn;
+			}
+		}
+
+		int utf16Column = codePointColumn;
+		for ( int remaining = codePointColumn; remaining > 0 && index < source.length() && source.charAt( index ) != '\n'; remaining-- ) {
+			int width = Character.charCount( source.codePointAt( index ) );
+			utf16Column	+= width - 1;
+			index		+= width;
+		}
+		return utf16Column;
+	}
+
 	public static boolean containsPosition( BoxNode node, int line, int column ) {
 		ortus.boxlang.compiler.ast.Position nodePos = node.getPosition();
 
